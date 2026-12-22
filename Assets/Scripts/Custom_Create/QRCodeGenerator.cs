@@ -2,12 +2,29 @@ using System.IO;
 using UnityEngine;
 using ZXing;
 using ZXing.QrCode;
-using ZXing.Common;
 
 public static class QRCodeGenerator
 {
+    private static string InternalExportsFolder =>
+        Path.Combine(Application.persistentDataPath, "QRCodeExports");
+
+    /// <summary>
+    /// Returns the expected internal QR PNG path for a given module name.
+    /// </summary>
+    public static string GetQRFilePath(string moduleName)
+    {
+        string safeName = ModuleSaveManager.SanitizeFileName(moduleName);
+        return Path.Combine(InternalExportsFolder, safeName + "_QR.png");
+    }
+
     public static string GenerateAndSaveQRCode(string dataToEncode, string moduleName)
     {
+        if (string.IsNullOrEmpty(dataToEncode))
+        {
+            Debug.LogError("Cannot generate QR code for empty data.");
+            return null;
+        }
+
         var qrWriter = new BarcodeWriterPixelData
         {
             Format = BarcodeFormat.QR_CODE,
@@ -21,24 +38,33 @@ public static class QRCodeGenerator
 
         var pixelData = qrWriter.Write(dataToEncode);
 
-        // Convert to Texture2D
+        // Convert to Texture2D and immediately release native GPU memory once encoded.
         Texture2D qrTexture = new Texture2D(pixelData.Width, pixelData.Height, TextureFormat.RGBA32, false);
-        qrTexture.LoadRawTextureData(pixelData.Pixels);
-        qrTexture.Apply();
+        byte[] pngData;
+        try
+        {
+            qrTexture.LoadRawTextureData(pixelData.Pixels);
+            qrTexture.Apply();
+            pngData = qrTexture.EncodeToPNG();
+        }
+        finally
+        {
+            Object.Destroy(qrTexture);
+        }
 
-        byte[] pngData = qrTexture.EncodeToPNG();
         if (pngData == null)
         {
             Debug.LogError("Failed to encode QR to PNG.");
             return null;
         }
 
-        // Save in persistent data path (internal storage, not user accessible)
-        string internalFolder = Path.Combine(Application.persistentDataPath, "QRCodeExports");
-        if (!Directory.Exists(internalFolder))
-            Directory.CreateDirectory(internalFolder);
+        string safeName = ModuleSaveManager.SanitizeFileName(moduleName);
 
-        string internalFilePath = Path.Combine(internalFolder, moduleName + "_QR.png");
+        // Save in persistent data path (internal storage, not user accessible)
+        if (!Directory.Exists(InternalExportsFolder))
+            Directory.CreateDirectory(InternalExportsFolder);
+
+        string internalFilePath = Path.Combine(InternalExportsFolder, safeName + "_QR.png");
         File.WriteAllBytes(internalFilePath, pngData);
 
         Debug.Log($"Internal QR saved at: {internalFilePath}");
@@ -49,7 +75,7 @@ public static class QRCodeGenerator
         if (!Directory.Exists(externalFolder))
             Directory.CreateDirectory(externalFolder);
 
-        string externalFilePath = Path.Combine(externalFolder, moduleName + "_QR.png");
+        string externalFilePath = Path.Combine(externalFolder, safeName + "_QR.png");
         File.WriteAllBytes(externalFilePath, pngData);
         Debug.Log($"External QR saved at: {externalFilePath}");
 #endif

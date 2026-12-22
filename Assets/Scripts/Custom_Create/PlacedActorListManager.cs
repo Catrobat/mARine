@@ -22,6 +22,8 @@ public class PlacedActorListManager : MonoBehaviour
 
     private bool qrGenerated = false;
     private string generatedQRPath = "";
+    private Texture2D qrPopupTexture;
+    private Sprite qrPopupSprite;
 
     void Start()
     {
@@ -76,8 +78,7 @@ public class PlacedActorListManager : MonoBehaviour
 
             generateQRButton.gameObject.SetActive(true);
 
-            string folder = Path.Combine(Application.persistentDataPath, "QRCodeExports");
-            string qrFilePath = Path.Combine(folder, currentModuleName + "_QR.png");
+            string qrFilePath = QRCodeGenerator.GetQRFilePath(currentModuleName);
 
             if (File.Exists(qrFilePath))
             {
@@ -205,14 +206,17 @@ public class PlacedActorListManager : MonoBehaviour
         }
 
         byte[] imageData = File.ReadAllBytes(generatedQRPath);
-        Texture2D tex = new Texture2D(2, 2);
-        tex.LoadImage(imageData);
+        CleanupQRPreview();
 
-        qrImageDisplay.sprite = Sprite.Create(
-            tex,
-            new Rect(0, 0, tex.width, tex.height),
+        qrPopupTexture = new Texture2D(2, 2);
+        qrPopupTexture.LoadImage(imageData);
+
+        qrPopupSprite = Sprite.Create(
+            qrPopupTexture,
+            new Rect(0, 0, qrPopupTexture.width, qrPopupTexture.height),
             new Vector2(0.5f, 0.5f)
         );
+        qrImageDisplay.sprite = qrPopupSprite;
 
         qrPopupPanel.SetActive(true);
 
@@ -237,5 +241,28 @@ public class PlacedActorListManager : MonoBehaviour
             .SetText("Scan this QR to load a MarineAR module!")
             .SetTitle("Share QR Code")
             .Share();
+    }
+
+    private void CleanupQRPreview()
+    {
+        if (qrImageDisplay != null)
+            qrImageDisplay.sprite = null;
+
+        if (qrPopupSprite != null)
+        {
+            Destroy(qrPopupSprite);
+            qrPopupSprite = null;
+        }
+
+        if (qrPopupTexture != null)
+        {
+            Destroy(qrPopupTexture);
+            qrPopupTexture = null;
+        }
+    }
+
+    void OnDestroy()
+    {
+        CleanupQRPreview();
     }
 }
