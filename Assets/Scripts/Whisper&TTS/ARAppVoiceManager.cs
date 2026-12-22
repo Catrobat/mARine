@@ -41,7 +41,7 @@ public class ARAppVoiceManager : MonoBehaviour
 
         // Subscribe to the events we need
         voiceController.OnTranscriptionReceived += OnTranscriptionReceived;
-        microphoneRecord.OnRecordStop += (audioChunk) => OnRecordingStopped(); // We don't need the audio chunk here, just the event
+        microphoneRecord.OnRecordStop += HandleRecordStop;
 
         // Set up the button's click listener
         recordButton.onClick.AddListener(OnRecordButtonPressed);
@@ -62,9 +62,15 @@ public class ARAppVoiceManager : MonoBehaviour
         }
         if (microphoneRecord != null)
         {
-            microphoneRecord.OnRecordStop -= (audioChunk) => OnRecordingStopped();
+            microphoneRecord.OnRecordStop -= HandleRecordStop;
+        }
+        if (recordButton != null)
+        {
+            recordButton.onClick.RemoveListener(OnRecordButtonPressed);
         }
     }
+
+    private void HandleRecordStop(AudioChunk audioChunk) => OnRecordingStopped();
 
     /// <summary>
     /// This method is called by the Button's OnClick event.
@@ -73,7 +79,8 @@ public class ARAppVoiceManager : MonoBehaviour
     {
         if (!microphoneRecord.IsRecording)
         {
-            ttsManager.Stop(); // Stop any ongoing TTS before starting recording
+            if (ttsManager != null)
+                ttsManager.Stop(); // Stop any ongoing TTS before starting recording
             // --- Start Recording ---
             voiceController.StartListening();
 

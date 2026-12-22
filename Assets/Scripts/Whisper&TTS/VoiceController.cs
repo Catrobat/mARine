@@ -20,6 +20,12 @@ public class VoiceController : MonoBehaviour
 
     private void Awake()
     {
+        if (microphoneRecord == null)
+        {
+            Debug.LogError("VoiceController: MicrophoneRecord reference is missing.");
+            return;
+        }
+
         // Subscribe to the event that fires when the microphone has finished recording
         microphoneRecord.OnRecordStop += HandleRecordingStopped;
     }
@@ -27,7 +33,8 @@ public class VoiceController : MonoBehaviour
     private void OnDestroy()
     {
         // Always unsubscribe from events when the object is destroyed
-        microphoneRecord.OnRecordStop -= HandleRecordingStopped;
+        if (microphoneRecord != null)
+            microphoneRecord.OnRecordStop -= HandleRecordingStopped;
     }
 
     /// <summary>
@@ -35,6 +42,12 @@ public class VoiceController : MonoBehaviour
     /// </summary>
     public void StartListening()
     {
+        if (microphoneRecord == null)
+        {
+            Debug.LogError("VoiceController: Cannot start listening; MicrophoneRecord is missing.");
+            return;
+        }
+
         if (!microphoneRecord.IsRecording)
         {
             Debug.Log("VoiceController: Starting to listen...");
@@ -47,6 +60,8 @@ public class VoiceController : MonoBehaviour
     /// </summary>
     public void StopListening()
     {
+        if (microphoneRecord == null) return;
+
         if (microphoneRecord.IsRecording)
         {
             Debug.Log("VoiceController: Manually stopping listening.");
@@ -59,31 +74,40 @@ public class VoiceController : MonoBehaviour
     /// </summary>
     private async void HandleRecordingStopped(AudioChunk recordedAudio)
     {
+        if (whisperManager == null)
+        {
+            Debug.LogError("VoiceController: WhisperManager reference is missing.");
+            return;
+        }
+
         Debug.Log("VoiceController: Recording stopped. Processing transcription...");
 
-        // Asynchronously get the transcription from Whisper
-        var result = await whisperManager.GetTextAsync(
-            recordedAudio.Data, 
-            recordedAudio.Frequency, 
-            recordedAudio.Channels);
-
-        if (result != null)
+        try
         {
-            string transcription = result.Result;
-            Debug.Log($"VoiceController: Transcription received: \"{transcription}\"");
+            // Asynchronously get the transcription from Whisper
+            var result = await whisperManager.GetTextAsync(
+                recordedAudio.Data,
+                recordedAudio.Frequency,
+                recordedAudio.Channels);
 
-            // --- THIS IS THE KEY PART ---
-            // Fire the event with the final transcription text.
-            // Any other script subscribed to this will now receive the text.
-            OnTranscriptionReceived?.Invoke(transcription);
-            
-            // --- BONUS: AI INTEGRATION POINT ---
-            // Now that you have the user's text, you can send it to an AI.
-            // await GetAnswerFromAI(transcription);
+            if (this == null) return;
+
+            if (result != null)
+            {
+                string transcription = result.Result;
+                Debug.Log($"VoiceController: Transcription received: \"{transcription}\"");
+
+                // Fire the event with the final transcription text.
+                OnTranscriptionReceived?.Invoke(transcription);
+            }
+            else
+            {
+                Debug.LogError("VoiceController: Transcription failed.");
+            }
         }
-        else
+        catch (System.Exception ex)
         {
-            Debug.LogError("VoiceController: Transcription failed.");
+            Debug.LogError($"VoiceController: Transcription threw an exception: {ex.Message}");
         }
     }
 
